@@ -7,6 +7,7 @@ A practice page for a beginner guitarist whose teacher writes out short, simple 
 - **Play along.** The neck shows where the fingers go now and next, with a count-in, drums, adjustable speed, and a choice of one finger, power chords or open chords.
 - **Fix it.** Tap a number, then tap the neck. Or type what should change.
 - **Print it** as a one-page PDF.
+- **Send it** to another device as a link. Opening the link adds the song there, and so does pasting it into the box where songs are added. Photos stay behind.
 
 Removed songs go to a list at the bottom of the setlist and can be brought back.
 
@@ -19,6 +20,7 @@ Plain HTML, CSS and JavaScript. No build step and no libraries.
 | `music.js` | The music rules: reads a tab, turns chord names into finger positions, catches mistakes |
 | `ask.js` | What Claude is asked, and how its answers are read |
 | `songs.js` | The songs that are there from the start |
+| `send.js` | Packing a song into a link, and unpacking it safely. The address links lead to is at the top |
 | `sound.js` | Guitar, drums and timing |
 | `draw.js` | The neck, the guitar body and the tab |
 | `sheet.js` | The printable PDF |
@@ -40,7 +42,7 @@ The same files work in two places, with one big difference: only Claude can look
 
 **As an artifact** it uses the capabilities `db`, `assets`, `sample` (with images and web search), `downloads` and `ui`. No server or API key is needed.
 
-**On GitHub Pages** there is nothing to build. In the repository's Settings, under Pages, choose "Deploy from a branch", then `main` and `/ (root)`. On an iPad or iPhone, add the site to the Home Screen before making songs, because Safari can clear what a page has saved if it isn't opened for a week.
+**On GitHub Pages** there is nothing to build. In the repository's Settings, under Pages, choose "Deploy from a branch", then `main` and `/ (root)`. On an iPad or iPhone, add the site to the Home Screen before making songs, because Safari can clear what a page has saved if it isn't opened for a week. The Home Screen app and Safari keep separate songs, so paste song links into the app instead of tapping them.
 
 ## Changing it
 

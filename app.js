@@ -154,7 +154,7 @@
   function trust(song) {
     if (!fromClaude(song)) return '';
     const words = song.checked ? 'Checked with your teacher.'
-      : song.source === 'sheet' ? (song.sure === 'low' ? 'Copied from the photo, but some of it was hard to read. Compare them before you play.' : 'Copied from the photo of your sheet.')
+      : song.source === 'sheet' ? (song.sure !== 'low' ? 'Copied from a photo of your sheet.' : song.photos.length ? 'Copied from the photo, but some of it was hard to read. Compare them before you play.' : 'Copied from a photo that was hard to read in places. Ask your teacher before you practice it.')
       : song.problems ? 'Some of these notes didn’t add up. Ask your teacher before you practice it.' : SURE[song.sure] || SURE.medium;
     const links = (song.links || []).filter((l) => /^https:\/\//.test(l.url)).slice(0, 4);
     return `<div class="trust">
@@ -204,7 +204,7 @@
         ${bare || risky(song) ? '' : trust(song)}
         ${!bare && can.ask ? '<form id="change"><label for="wish">Something not right? Say what to change.</label><div class="ask"><input id="wish" type="text" maxlength="300" placeholder="The second chord should be D" enterkeyhint="send"><button class="tool">Change it</button></div></form>' : ''}
         <div class="tools">
-          ${bare ? `${can.ask ? '<button class="go" data-do="read">Turn it into a tab</button>' : ''}<button class="tool" data-do="write">Write the tab myself</button>` : `${can.print ? '<button class="tool" data-do="print">Print the sheet</button>' : ''}<button class="tool" data-do="fix">Fix it by hand</button>`}
+          ${bare ? `${can.ask ? '<button class="go" data-do="read">Turn it into a tab</button>' : ''}<button class="tool" data-do="write">Write the tab myself</button>` : `${can.print ? '<button class="tool" data-do="print">Print the sheet</button>' : ''}${saved ? '<button class="tool" data-do="send">Send this song</button>' : ''}<button class="tool" data-do="fix">Fix it by hand</button>`}
           ${bare ? '' : `<a class="tool" href="${esc(listen)}" target="_blank" rel="noopener noreferrer">Hear the real song</a>`}
           ${saved && can.photos ? '<button class="tool" data-do="attach">Add a photo</button>' : ''}
           ${saved ? '<button class="tool" data-do="remove">Remove</button>' : ''}
@@ -439,14 +439,15 @@
     trouble: 'The connection dropped before Claude finished. Try again.',
   };
 
-  function jobCard(words, buttons = [], busy = false) {
+  function jobCard(words, buttons = [], busy = false, extra = null) {
     $('#dock .job')?.remove();
     if (!words) return;
     const card = document.createElement('div');
-    card.className = 'card job';
+    card.className = `card job${buttons.length > 1 ? ' choices' : ''}`;
     const p = document.createElement('p');
     p.textContent = words;
     card.append(p);
+    if (extra) card.append(extra);
     for (const [label, action] of buttons) {
       const b = document.createElement('button');
       b.textContent = label;
@@ -621,6 +622,7 @@
   function withoutClaude() {
     byHand = true;
     $('#find h2 label').textContent = 'Add a song';
+    $('#q').placeholder = 'Song name, or a song link';
     $('#find details').hidden = true;
     $('#make').textContent = 'Write the tab';
     $('#blank').hidden = true;
@@ -638,19 +640,77 @@
   }
 
   let at = null; // the address the screen is showing
-  function address(name) {
+  function address(name, replace = false) {
     at = name;
-    if (location.hash.slice(1) !== name) location.hash = name;
+    if (location.hash.slice(1) === name) return;
+    if (replace) { // so that Back doesn't land on a song link again
+      try { history.replaceState(null, '', `#${name}`); return; } catch { /* some frames refuse this */ }
+    }
+    location.hash = name;
   }
 
-  function go(id) {
-    address(`song-${id}`);
+  function go(id, replace = false) {
+    address(`song-${id}`, replace);
     route(at);
+  }
+
+  const ready = () => Store.state === 'cloud' || Store.state === 'browser';
+
+  /* ---- Songs sent from another device ---- */
+
+  /** Adds a song that came in a link, whether the link was opened or pasted in.
+      Her own changes are never written over without asking. */
+  function receive(code, opened = false) {
+    const song = Send.unpack(code);
+    if (!song) {
+      if (opened) { address('', true); route(at); }
+      toast('That song link is broken or incomplete. Ask for it to be sent again.');
+      return;
+    }
+    const mine = Store.find(song.id);
+    if (mine && !mine.gone && !Send.same(mine, song)) {
+      go(mine.id, opened);
+      jobCard(`You already have ${mine.title}, but the one in this link is different.`, [
+        ['Use the new one', () => { go(mine.id); edit((s) => Object.assign(s, song, { mode: s.mode })); toast('Changed.', 'Undo', back); }],
+        ['Keep both', () => { const id = newId(); Store.save({ ...song, id, added: new Date().toISOString() }); go(id); }],
+        ['Keep mine', () => {}],
+      ]);
+      return;
+    }
+    const known = mine && Send.same(mine, song);
+    const id = known ? mine.id : mine || !song.id ? newId() : song.id;
+    const { sure, note, checked, source } = song;
+    Store.save(known ? { ...mine, sure, note, checked: checked || mine.checked, source, gone: false } : { ...song, id, added: new Date().toISOString() });
+    go(id, opened);
+    if (known && !mine.gone) toast(`You already have ${song.title}.`);
+    else if (opened && apple && !installed) {
+      jobCard(`Added ${song.title} here in Safari. The app on your Home Screen keeps its own songs. If you use that one, copy the link and paste it into the box where you add a song.`, [
+        ['Copy link', async () => { if (await copied(Send.link(song, home()))) toast('Copied. Now open the app and paste it.'); }], ['OK', () => {}]]);
+    } else toast(`Added ${song.title} to your setlist.`);
+  }
+
+  // On claude.ai the link has to lead to the public page, because only that one opens without signing in.
+  const home = () => (window.claude || location.protocol !== 'https:' ? Send.HOME : location.origin + location.pathname);
+
+  /** Copies a link, or shows it to be copied by hand where that isn't allowed. */
+  async function copied(link) {
+    try { await navigator.clipboard.writeText(link); return true; } catch {
+      const box = document.createElement('input');
+      box.type = 'text';
+      box.readOnly = true;
+      box.value = link;
+      box.setAttribute('aria-label', 'Song link');
+      jobCard('Copy this link and send it to the other device.', [['Done', () => {}]], false, box);
+      box.focus();
+      box.select();
+      return false;
+    }
   }
 
   function route(name = location.hash.slice(1)) {
     at = name;
-    const [, type, id] = /^(song|try)-([\w-]+)$/.exec(name) || [];
+    const [, type, id] = /^(song|try|get)-([\w-]+)$/.exec(name) || [];
+    if (type === 'get' && ready()) { receive(id, true); return; }
     const song = type === 'song' ? Store.get(id) : type === 'try' ? STARTERS.find((s) => s.id === id) : null;
     const view = song ? 'song' : 'home';
     if (document.body.dataset.view !== view) { document.body.dataset.view = view; scrollTo(0, 0); }
@@ -721,6 +781,13 @@
       Store.deleteRemoved();
       toast('Deleted.');
     },
+    send: async () => {
+      const link = Send.link(open, home());
+      if (!window.claude && navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ title: open.title, url: link }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+      }
+      if (await copied(link)) jobCard('Link copied. Open it on the other device and the song is added there. If that device has the app on its Home Screen, paste the link into the box where you add a song instead.', [['OK', () => {}]]);
+    },
     print: async () => {
       try {
         const file = await Sheet.make(tab);
@@ -772,7 +839,7 @@
 
   document.addEventListener('input', (e) => {
     if (e.target.id === 'speed') { prefs.speed = Number(e.target.value); $('#speedout').textContent = `${prefs.speed}%`; keepPrefs(); }
-    if (e.target.id === 'q') suggest();
+    if (e.target.id === 'q') { if (!pasted()) suggest(); }
   });
 
   document.addEventListener('change', (e) => {
@@ -800,6 +867,17 @@
     }
   });
 
+  /** A song link in the box is opened straight away, however it got there. */
+  function pasted() {
+    const code = Send.find($('#q').value);
+    if (!code) return false;
+    if (!ready()) { toast('Your setlist is still loading. Try the link again in a moment.'); return true; }
+    $('#find').reset();
+    suggest();
+    receive(code);
+    return true;
+  }
+
   function make(name, remember) {
     if (!byHand) { lookUp(name, remember); return; }
     $('#find').reset();
@@ -814,7 +892,8 @@
       if (wish) { halt(); changeIt(wish); } else $('#wish').focus();
     }
     if (e.target.id !== 'find') return;
-    const name = $('#q').value.trim();
+    if (pasted()) return;
+    const name = $('#q').value.trim().slice(0, 120);
     const remember = $('#remember').value.trim();
     if (!name) { $('#q').focus(); return; }
     const have = everything().find((s) => sameName(s.title, name) || sameName(`${s.title}, ${s.artist}`, name) || sameName(`${s.title} ${s.artist}`, name));
@@ -865,10 +944,9 @@
     let arrived = false;
     Store.start(() => {
       renderList();
-      const ready = Store.state === 'cloud' || Store.state === 'browser';
-      if (ready && !arrived) { // links to saved songs only work once the songs are here
+      if (ready() && !arrived) { // links to songs only work once the setlist is here
         arrived = true;
-        if (/^#song-/.test(location.hash) || (Store.get(prefs.last) && !saved && !location.hash)) { open = null; route(); }
+        if (/^#(song|get)-/.test(location.hash) || (Store.get(prefs.last) && !saved && !location.hash)) { open = null; route(); }
         return;
       }
       // Something changed on another device: follow it, unless she is in the middle of a change.

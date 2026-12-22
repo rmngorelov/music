@@ -33,7 +33,7 @@
 }
 
 * { box-sizing: border-box; min-width: 0; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); }
 body { margin: 0; background: var(--body); color: var(--ink); font: 500 17px/1.5 Barlow, "Helvetica Neue", Arial, sans-serif; overflow-x: clip; }
 body::before { content: ""; position: fixed; z-index: 9; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--body); }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
@@ -204,6 +204,8 @@ article { background: var(--paper); display: flex; flex-direction: column; }
 body[data-view="song"] #dock { bottom: calc(var(--amp-height) + 14px); }
 .card { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); box-shadow: 0 6px 24px rgb(0 0 0 / .3); line-height: 1.35; }
 .card p { flex: 1 1 200px; }
+.card.choices p { flex-basis: 100%; }
+.card input { flex: 1 1 100%; min-height: 44px; font-size: 16px; }
 .card button { min-height: 44px; padding: 6px 14px; border: 2px solid currentColor; border-radius: 10px; background: none; font-weight: 700; }
 .card i { flex: 1 1 100%; height: 14px; display: grid; align-items: center; }
 .card i::before { content: ""; height: 3px; background: var(--glow); animation: ring .07s linear infinite alternate; }

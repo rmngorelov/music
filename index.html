@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Guitar tab keeper</title>
-<meta name="claude:search" content="A guitar practice app for a beginner. Type a song name and get back a short, simple tab in power chords, single notes or open chords, shown on a guitar neck that moves with a backing beat. Songs stay in a setlist. You can photograph a teacher's handwritten sheet, fix wrong notes and print the page. It looks like a red electric guitar with a rosewood neck and white paper tab.">
+<meta name="claude:search" content="A guitar practice app for a beginner. Type a song name and get back a short, simple tab in power chords, single notes or open chords, shown on a guitar neck that moves with a backing beat. Songs stay in a setlist. You can photograph a teacher's handwritten sheet, fix wrong notes, print the page, or send a song to another device as a link. It looks like a red electric guitar with a rosewood neck and white paper tab.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -36,7 +36,7 @@
     <div class="guard">
       <form id="find" autocomplete="off">
         <h2><label for="q">Find a song</label></h2>
-        <input id="q" name="q" type="text" maxlength="120" placeholder="Zombie, The Cranberries" enterkeyhint="go">
+        <input id="q" name="q" type="text" placeholder="Zombie, The Cranberries" enterkeyhint="go">
         <div id="near"></div>
         <details>
           <summary>Add what you remember</summary>
@@ -76,6 +76,7 @@
 <script src="music.js"></script>
 <script src="ask.js"></script>
 <script src="songs.js"></script>
+<script src="send.js"></script>
 <script src="sound.js"></script>
 <script src="draw.js"></script>
 <script src="store.js"></script>

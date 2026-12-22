@@ -91,6 +91,7 @@ const Store = (() => {
     get state() { return state; },
     get canKeepPhotos() { return !!assets; },
     get: (id) => (songs.get(id)?.gone ? undefined : songs.get(id)),
+    find: (id) => songs.get(id), // set-aside songs too
     all: () => newest(false),
     removed: () => newest(true),
     save: (song) => put(song.id, mend(song.id, song)),
