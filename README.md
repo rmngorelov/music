@@ -3,7 +3,7 @@
 A practice page for a beginner guitarist whose teacher writes out short, simple tabs, and who sometimes loses the paper.
 
 - **Photograph a sheet** after the lesson. The photo is kept first, then turned into a tab that can be played.
-- **Find a song** when the sheet is already gone. Type its name and pick it from a library of 14,875 songs. Or let Claude look it up, which also works for new songs: it writes a short version of the part everyone recognizes, and anything she remembers ("two fingers, started on fret 3") helps it get closer.
+- **Find a song** when the sheet is already gone. Type its name and pick it from a library of about 14,900 songs. Or let Claude look it up, which also works for the newest songs: it writes a short version of the part everyone recognizes, and anything she remembers ("two fingers, started on fret 3") helps it get closer.
 - **Play along.** The neck shows where the fingers go now and next, with a count-in, drums, adjustable speed, and a choice of one finger, power chords or open chords.
 - **Fix it.** Tap a number, then tap the neck. Or type what should change.
 - **Print it** as a one-page PDF.
@@ -21,7 +21,8 @@ Plain HTML, CSS and JavaScript. No build step and no libraries.
 | `ask.js` | What Claude is asked, and how its answers are read |
 | `songs.js` | The songs that are there from the start |
 | `library.js` | Searching the song library, and moving songs into easy keys |
-| `library.json`, `tools/build_library.py` | The library itself and how it is built. Where it comes from and its terms are in [LIBRARY.md](LIBRARY.md) |
+| `library.json`, `looked-up.json` | The library itself. Where the songs come from and the terms are in [LIBRARY.md](LIBRARY.md) |
+| `tools/build_library.py` | Builds `library.json` |
 | `send.js` | Packing a song into a link, and unpacking it safely. The address links lead to is at the top |
 | `sound.js` | Guitar, drums and timing |
 | `draw.js` | The neck, the guitar body and the tab |

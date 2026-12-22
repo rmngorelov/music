@@ -1,7 +1,13 @@
 /* The song library: finds a song by name and turns it into a simple tab, without
-   asking Claude. The chords come from HookTheory; see LIBRARY.md. A row is
+   asking Claude. See LIBRARY.md for where the songs come from. A row is
        [title, artist, beats a minute, beats in a bar, [part, times, bars, ...], address]
-   and "Am||C|G 3D" is four bars: Am held for two, then C, then G with D on beat 3. */
+   and "Am||C|G 3D" is four bars: Am held for two, then C, then G with D on beat 3.
+   Chords are written as they sound on the record.
+
+   library.json is HookTheory's. looked-up.json holds songs Claude looked up: newer
+   ones, and some that belong in the key of the record. Those rows don't end with an address but with
+       {"capo": 0, "sure": "high", "from": [links], "note": "", "feel": "triplet"}
+   and may spell a bar out the way music.js does, where the rhythm matters. */
 const Library = (() => {
   const M = typeof Music !== 'undefined' ? Music : require('./music.js');
   const PARTS = { C: 'Chorus', V: 'Verse', I: 'Intro', B: 'Bridge', P: 'Pre-chorus', O: 'Outro', M: 'Main part' };
@@ -12,18 +18,25 @@ const Library = (() => {
   /** Lower case, no accents or punctuation, so "Sk8er Boi" and "sk8er-boi!" are the same. */
   const plain = (text) => String(text).normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-  function use(list) {
-    rows = list.map((row) => ({ row, title: plain(row[0]), artist: plain(row[1]) }));
+  /** `better` songs come first, and stand in for the same song in `list`. */
+  function use(list, better = []) {
+    const name = (row) => `${plain(row[0])}|${plain(row[1])}`;
+    const replaced = new Set(better.map(name));
+    rows = [...better, ...list.filter((row) => !replaced.has(name(row)))].map((row) => ({ row, title: plain(row[0]), artist: plain(row[1]) }));
     artists = new Set(rows.map((r) => r.artist));
     return rows;
   }
 
   /** Fetched the first time it is wanted; it is about half a megabyte. */
   function load() {
-    waiting = waiting || fetch('library.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(use);
+    const get = (file) => fetch(file).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    waiting = waiting || Promise.all([get('library.json'), get('looked-up.json')]).then(([list, better]) => use(list, better));
     waiting.catch(() => { waiting = null; }); // so the next try starts afresh
     return waiting;
   }
+
+  /** Names get pasted in with a tail, such as "Creep - Acoustic version". This is the name alone. */
+  const called = (text) => String(text).replace(/\s+[–—-]\s+[^–—-]*\bversion\s*$/i, '').trim();
 
   const pairs = (text) => { const out = new Map(); for (let i = 0; i < text.length - 1; i++) { const p = text.slice(i, i + 2); out.set(p, (out.get(p) || 0) + 1); } return out; };
   function shared(a, b) {
@@ -91,21 +104,25 @@ const Library = (() => {
 
   /** A row as a song the rest of the page understands. */
   function song(row) {
-    const [title, artist, bpm, beats, packed, address] = row;
+    const [title, artist, bpm, beats, packed, extra] = row;
+    const lookedUp = extra && typeof extra === 'object' ? extra : null;
+    const changes = (bar) => bar.split(' ').filter(Boolean).map((w) => /^(\d*)(.+)$/.exec(w)).map((m) => [Number(m[1] || 1), m[2]]);
     const parts = [];
-    for (let i = 0; i < packed.length; i += 3) {
-      parts.push({ name: PARTS[packed[i]] || 'Part', times: packed[i + 1], bars: packed[i + 2].split('|').map((bar) => bar.split(' ').filter(Boolean).map((w) => /^(\d*)(.+)$/.exec(w)).map((m) => [Number(m[1] || 1), m[2]])) });
+    for (let i = 0; i < packed.length; i += 3) parts.push({ name: PARTS[packed[i]] || packed[i], times: packed[i + 1], bars: packed[i + 2].split('|') });
+    let capo = lookedUp?.capo; // where the published charts put it
+    if (!lookedUp) {
+      const [first, ...rest] = parts.map((p) => p.bars.flatMap((bar) => changes(bar).map(([, chord]) => chord)));
+      capo = easiest([...new Set(first)], [...new Set(rest.flat())].filter((c) => !first.includes(c)));
     }
-    const [first, ...rest] = parts.map((p) => p.bars.flatMap((bar) => bar.map(([, chord]) => chord)));
-    const capo = easiest([...new Set(first)], [...new Set(rest.flat())].filter((c) => !first.includes(c)));
     // One strum a beat, or every other beat when the song is too fast for that.
     const every = beats === 6 || beats === 12 ? 3 : beats === 4 && bpm >= 150 ? 2 : 1;
     for (const part of parts) {
       let now = '';
       part.bars = part.bars.map((bar) => {
+        if (bar.includes(':')) return bar.split(' ').map((hit) => hit.split(':')).map(([at, what]) => `${at}:${M.parseChord(what) ? move(what, -capo) : what}`).join(' ');
         const line = [];
         for (let beat = 1; beat <= beats; beat++) {
-          const change = bar.find(([b]) => b === beat);
+          const change = changes(bar).find(([b]) => b === beat);
           if (change) now = move(change[1], -capo);
           if (now && (change || (beat - 1) % every === 0)) line.push(`${beat}:${now}`);
         }
@@ -113,13 +130,16 @@ const Library = (() => {
       });
     }
     const slug = (text) => plain(String(text).replace(/&/g, ' ')).replace(/ /g, '-');
+    const pages = lookedUp ? lookedUp.from : [`https://www.hooktheory.com/theorytab/view/${extra || `${slug(artist)}/${slug(title)}`}`];
+    const tuning = capo > 0 ? `Put a capo on fret ${capo} to play along with the record.` : capo < 0 ? 'The record is tuned half a step lower than this, so tune every string down half a step to play along with it.' : '';
     return {
-      title, artist, bpm, beats, feel: 'straight', parts, sure: 'medium', source: 'library',
-      note: capo > 0 ? `Put a capo on fret ${capo} to play along with the record.` : capo < 0 ? 'The record is tuned half a step lower than this, so tune every string down half a step to play along with it.' : '',
-      links: [{ url: `https://www.hooktheory.com/theorytab/view/${address || `${slug(artist)}/${slug(title)}`}`, site: 'hooktheory.com' }],
+      title, artist, bpm, beats, feel: lookedUp?.feel || 'straight', parts,
+      sure: lookedUp?.sure || 'medium', source: lookedUp ? 'lookup' : 'library',
+      note: [tuning, lookedUp?.note].filter(Boolean).join(' '),
+      links: pages.map((url) => ({ url, site: new URL(url).hostname.replace(/^(www|tabs|en|m)\./, '') })),
     };
   }
 
-  return { load, use, search, song, easiest, plain, get size() { return rows ? rows.length : 0; } };
+  return { load, use, search, song, easiest, plain, called, get size() { return rows ? rows.length : 0; } };
 })();
 if (typeof module !== 'undefined') module.exports = Library;

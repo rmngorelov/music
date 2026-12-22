@@ -633,7 +633,7 @@
 
   /** Points out a song she already has before asking Claude for it again. */
   function suggest() {
-    const typed = $('#q').value.trim().toLowerCase();
+    const typed = Library.called($('#q').value).toLowerCase();
     const near = typed.length < 3 ? [] : everything().filter((s) => (s.title.length > 2 && typed.includes(s.title.toLowerCase())) || `${s.title} ${s.artist}`.toLowerCase().includes(typed)).slice(0, 3);
     $('#near').innerHTML = near.map((s) => `<a href="${esc(s.href)}">You already have ${esc(s.title)}. Open it</a>`).join('');
     offered = typed.length < 3 ? [] : Library.search(typed, 4).filter((f) => f.score >= 25);
@@ -687,7 +687,7 @@
     places.className = 'places';
     places.innerHTML = [['Songsterr', `https://www.songsterr.com/?pattern=${q}`], ['Ultimate Guitar', `https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`], ['YouTube lessons', `https://www.youtube.com/results?search_query=${q}+easy+guitar+lesson`]]
       .map(([label, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`).join(' ');
-    jobCard(`“${name}” isn’t in the song library, which stops in mid-2021. A grown-up can find newer songs on the Claude page and send them here. Or look on these pages:`, [['Write it myself', () => writeOne(name)], ['Close', () => {}]], false, places);
+    jobCard(`“${name}” isn’t in the song library, which only has the biggest hits since mid-2021. A grown-up can find other new songs on the Claude page and send them here. Or look on these pages:`, [['Write it myself', () => writeOne(name)], ['Close', () => {}]], false, places);
   }
 
   let at = null; // the address the screen is showing
@@ -943,7 +943,7 @@
     }
     if (e.target.id !== 'find') return;
     if (pasted()) return;
-    const name = $('#q').value.trim().slice(0, 120);
+    const name = Library.called($('#q').value).slice(0, 120);
     const remember = $('#remember').value.trim();
     if (!name) { $('#q').focus(); return; }
     const have = everything().find((s) => sameName(s.title, name) || sameName(`${s.title}, ${s.artist}`, name) || sameName(`${s.title} ${s.artist}`, name));
