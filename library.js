@@ -1,0 +1,125 @@
+/* The song library: finds a song by name and turns it into a simple tab, without
+   asking Claude. The chords come from HookTheory; see LIBRARY.md. A row is
+       [title, artist, beats a minute, beats in a bar, [part, times, bars, ...], address]
+   and "Am||C|G 3D" is four bars: Am held for two, then C, then G with D on beat 3. */
+const Library = (() => {
+  const M = typeof Music !== 'undefined' ? Music : require('./music.js');
+  const PARTS = { C: 'Chorus', V: 'Verse', I: 'Intro', B: 'Bridge', P: 'Pre-chorus', O: 'Outro', M: 'Main part' };
+  let rows = null;
+  let artists = null;
+  let waiting = null;
+
+  /** Lower case, no accents or punctuation, so "Sk8er Boi" and "sk8er-boi!" are the same. */
+  const plain = (text) => String(text).normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  function use(list) {
+    rows = list.map((row) => ({ row, title: plain(row[0]), artist: plain(row[1]) }));
+    artists = new Set(rows.map((r) => r.artist));
+    return rows;
+  }
+
+  /** Fetched the first time it is wanted; it is about half a megabyte. */
+  function load() {
+    waiting = waiting || fetch('library.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(use);
+    waiting.catch(() => { waiting = null; }); // so the next try starts afresh
+    return waiting;
+  }
+
+  const pairs = (text) => { const out = new Map(); for (let i = 0; i < text.length - 1; i++) { const p = text.slice(i, i + 2); out.set(p, (out.get(p) || 0) + 1); } return out; };
+  function shared(a, b) {
+    const y = pairs(b);
+    let n = 0;
+    for (const [p, count] of pairs(a)) n += Math.min(count, y.get(p) || 0);
+    return n;
+  }
+  /** 0 to 1: how alike two titles look, for spelling mistakes. */
+  const alike = (a, b) => (2 * shared(a, b)) / Math.max(1, a.length + b.length - 2);
+  /** 0 to 1: how much of a title is somewhere in what she typed. */
+  const inside = (title, typed) => shared(title, typed) / Math.max(1, title.length - 1);
+
+  /** The best matches, best first. The library itself is ordered by how much each
+      song has been worked on, which is a fair guide to how well known it is. */
+  function search(text, most = 5) {
+    const asked = plain(text);
+    if (!rows || asked.length < 2) return [];
+    const all = asked.split(' ');
+    const words = all.filter((w) => !['by', 'the', 'a', 'song', 'from'].includes(w));
+    const need = words.length ? words : all;
+    const found = [];
+    for (let i = 0; i < rows.length; i++) {
+      const { row, title, artist } = rows[i];
+      const inTitle = need.filter((w) => ` ${title}`.includes(` ${w}`)).length;
+      if (inTitle < need.length && !need.every((w) => ` ${title} ${artist}`.includes(` ${w}`))) continue;
+      const score = (asked === title || asked === `${title} ${artist}` || asked === `${title} by ${artist}` ? 100 : asked.startsWith(`${title} `) ? 80 : title.startsWith(asked) ? 60 : inTitle === need.length ? 40 : inTitle ? 30 : 10)
+        - Math.min(9, Math.abs(title.length - asked.length) / 6);
+      found.push({ row, score, i });
+    }
+    if (!found.length && asked.length > 3) { // extra words ("let it go from frozen"), then spelling mistakes
+      for (let i = 0; i < rows.length; i++) {
+        const { row, title, artist } = rows[i];
+        if (title.length > 5 && asked.startsWith(`${title} `)) {
+          const extra = asked.slice(title.length + 1);
+          if (/^by /.test(extra) || artists.has(extra)) continue; // she named somebody else, so it is another song
+          found.push({ row, score: 50 + title.length / 2, i });
+          continue;
+        }
+        const score = Math.max(alike(asked, title), inside(title, asked) > 0.7 ? alike(asked, `${title} ${artist}`) : 0);
+        if (score > 0.6) found.push({ row, score: score * 20, i });
+      }
+    }
+    return found.sort((a, b) => b.score - a.score || a.i - b.i).slice(0, most);
+  }
+
+  /* ---- Easy keys ---- */
+
+  const move = (chord, by) => { const c = M.parseChord(chord); return M.NOTE_NAMES[M.mod12(c.pc + by)] + c.quality; };
+  const EFFORT = { F: 1.5, B7: 1.5, Bm: 2, 'F#m': 2 }; // open chords a beginner finds hard
+  const effort = (chord) => { const c = M.parseChord(chord); const name = c.root + (c.quality === '5' ? '' : c.quality); return EFFORT[name] ?? (M.OPEN_CHORDS[name] ? 0 : 4); };
+  // What matching the record would take: a capo on that fret, or tuning down half a step.
+  const KEYS = [[0, 0], [1, 1], [2, 1.2], [-1, 1.4], [3, 1.6], [4, 2.2], [5, 2.8]];
+
+  /** The way beginner charts do it: shapes that are easy to hold, and a capo if she wants to match the record. */
+  function easiest(first, rest = []) {
+    let best = null;
+    const total = (chords, capo) => chords.reduce((sum, c) => sum + effort(move(c, -capo)), 0);
+    for (const [capo, bother] of KEYS) {
+      const cost = bother + total(first, capo) + total(rest, capo) / 2; // the first part matters most
+      if (!best || cost < best.cost) best = { capo, cost };
+    }
+    return best.capo;
+  }
+
+  /** A row as a song the rest of the page understands. */
+  function song(row) {
+    const [title, artist, bpm, beats, packed, address] = row;
+    const parts = [];
+    for (let i = 0; i < packed.length; i += 3) {
+      parts.push({ name: PARTS[packed[i]] || 'Part', times: packed[i + 1], bars: packed[i + 2].split('|').map((bar) => bar.split(' ').filter(Boolean).map((w) => /^(\d*)(.+)$/.exec(w)).map((m) => [Number(m[1] || 1), m[2]])) });
+    }
+    const [first, ...rest] = parts.map((p) => p.bars.flatMap((bar) => bar.map(([, chord]) => chord)));
+    const capo = easiest([...new Set(first)], [...new Set(rest.flat())].filter((c) => !first.includes(c)));
+    // One strum a beat, or every other beat when the song is too fast for that.
+    const every = beats === 6 || beats === 12 ? 3 : beats === 4 && bpm >= 150 ? 2 : 1;
+    for (const part of parts) {
+      let now = '';
+      part.bars = part.bars.map((bar) => {
+        const line = [];
+        for (let beat = 1; beat <= beats; beat++) {
+          const change = bar.find(([b]) => b === beat);
+          if (change) now = move(change[1], -capo);
+          if (now && (change || (beat - 1) % every === 0)) line.push(`${beat}:${now}`);
+        }
+        return line.join(' ');
+      });
+    }
+    const slug = (text) => plain(String(text).replace(/&/g, ' ')).replace(/ /g, '-');
+    return {
+      title, artist, bpm, beats, feel: 'straight', parts, sure: 'medium', source: 'library',
+      note: capo > 0 ? `Put a capo on fret ${capo} to play along with the record.` : capo < 0 ? 'The record is tuned half a step lower than this, so tune every string down half a step to play along with it.' : '',
+      links: [{ url: `https://www.hooktheory.com/theorytab/view/${address || `${slug(artist)}/${slug(title)}`}`, site: 'hooktheory.com' }],
+    };
+  }
+
+  return { load, use, search, song, easiest, plain, get size() { return rows ? rows.length : 0; } };
+})();
+if (typeof module !== 'undefined') module.exports = Library;

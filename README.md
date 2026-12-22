@@ -3,7 +3,7 @@
 A practice page for a beginner guitarist whose teacher writes out short, simple tabs, and who sometimes loses the paper.
 
 - **Photograph a sheet** after the lesson. The photo is kept first, then turned into a tab that can be played.
-- **Find a song** when the sheet is already gone. Claude looks up the real chords and writes a short version of the part everyone recognizes. Anything she remembers ("two fingers, started on fret 3") helps it get closer, and so do the sheets already photographed.
+- **Find a song** when the sheet is already gone. Type its name and pick it from a library of 14,875 songs. Or let Claude look it up, which also works for new songs: it writes a short version of the part everyone recognizes, and anything she remembers ("two fingers, started on fret 3") helps it get closer.
 - **Play along.** The neck shows where the fingers go now and next, with a count-in, drums, adjustable speed, and a choice of one finger, power chords or open chords.
 - **Fix it.** Tap a number, then tap the neck. Or type what should change.
 - **Print it** as a one-page PDF.
@@ -20,6 +20,8 @@ Plain HTML, CSS and JavaScript. No build step and no libraries.
 | `music.js` | The music rules: reads a tab, turns chord names into finger positions, catches mistakes |
 | `ask.js` | What Claude is asked, and how its answers are read |
 | `songs.js` | The songs that are there from the start |
+| `library.js` | Searching the song library, and moving songs into easy keys |
+| `library.json`, `tools/build_library.py` | The library itself and how it is built. Where it comes from and its terms are in [LIBRARY.md](LIBRARY.md) |
 | `send.js` | Packing a song into a link, and unpacking it safely. The address links lead to is at the top |
 | `sound.js` | Guitar, drums and timing |
 | `draw.js` | The neck, the guitar body and the tab |
@@ -31,11 +33,12 @@ Claude only supplies what can be looked up: which chords, on which beats, at wha
 
 ## Running it
 
-The same files work in two places, with one big difference: only Claude can look songs up and read photos.
+The same files work in two places, with one big difference: only Claude can look up new songs and read photos.
 
 | | Private Claude artifact | Plain web host, such as GitHub Pages |
 | --- | --- | --- |
-| Find a song, photograph a sheet | Yes | No, tabs are written by hand |
+| Find a song | In the library, or by asking Claude | In the library |
+| Photograph a sheet | Yes | No |
 | Play along, fix, print | Yes | Yes |
 | Songs are kept | With the page, on any device you sign in on | In that one browser |
 | Who can open it | You, and anyone you share it with | Anyone with the address |
@@ -52,6 +55,6 @@ Run the tests after touching the music or the sound:
 node --test
 ```
 
-They check that every chord lands on the right frets, that the built-in songs contain no mistakes, and that every string is in tune.
+They check that every chord lands on the right frets, that every song in the library can be played, that sent songs arrive intact, and that every string is in tune.
 
 To add a built-in song, copy an entry in `songs.js`. The top of `music.js` explains how a bar is written. Chords and short riffs only, please, no lyrics.

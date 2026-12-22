@@ -35,7 +35,7 @@ const Send = (() => {
       return {
         ...song,
         id: /^[\w-]{1,40}$/.test(d.i) ? d.i : '',
-        source: ['lookup', 'sheet', 'hand'].includes(d.r) ? d.r : 'hand',
+        source: ['lookup', 'sheet', 'library', 'web', 'hand'].includes(d.r) ? d.r : 'hand',
         checked: d.k === 1,
         mode: M.MODES.includes(d.w) ? d.w : 'power',
       };

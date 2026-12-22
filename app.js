@@ -23,7 +23,7 @@
   let playing = null; // {only} while the band plays
   let job = null; // the one question to Claude in progress
   const can = { ask: false, photos: false, print: !window.claude };
-  let byHand = false; // true where Claude isn't there to look songs up
+  let alone = false; // true where Claude isn't there to look songs up
 
   /* ---- Messages ---- */
 
@@ -141,25 +141,26 @@
     low: 'Claude is guessing here. Ask your teacher before you practice it.',
   };
 
-  const fromClaude = (song) => song.source === 'lookup' || song.source === 'sheet';
-  const risky = (song) => fromClaude(song) && !song.checked && (song.sure === 'low' || song.problems > 0);
+  const foundFor = (song) => ['lookup', 'sheet', 'library', 'web'].includes(song.source); // rather than written by her
+  const risky = (song) => foundFor(song) && !song.checked && (song.sure === 'low' || song.problems > 0);
 
   /** A few words beside the title. The full story is under the tab, or above it when Claude is guessing. */
   function badge(song) {
-    if (!fromClaude(song)) return '';
-    const words = song.checked ? 'Teacher checked' : risky(song) ? 'Needs checking' : song.source === 'sheet' ? 'From your sheet' : song.sure === 'high' ? 'Claude is confident' : 'Claude is fairly sure';
+    if (!foundFor(song)) return '';
+    const words = song.checked ? 'Teacher checked' : risky(song) ? 'Needs checking' : song.source === 'library' ? 'From the song library' : song.source === 'sheet' ? 'From your sheet' : song.sure === 'high' ? 'Claude is confident' : 'Claude is fairly sure';
     return `<span class="badge">${words}</span>`;
   }
 
   function trust(song) {
-    if (!fromClaude(song)) return '';
+    if (!foundFor(song)) return '';
     const words = song.checked ? 'Checked with your teacher.'
+      : song.source === 'library' ? 'Worked out by ear by people on HookTheory. The strumming is kept simple, so it may not match your teacher’s sheet exactly.'
       : song.source === 'sheet' ? (song.sure !== 'low' ? 'Copied from a photo of your sheet.' : song.photos.length ? 'Copied from the photo, but some of it was hard to read. Compare them before you play.' : 'Copied from a photo that was hard to read in places. Ask your teacher before you practice it.')
       : song.problems ? 'Some of these notes didn’t add up. Ask your teacher before you practice it.' : SURE[song.sure] || SURE.medium;
     const links = (song.links || []).filter((l) => /^https:\/\//.test(l.url)).slice(0, 4);
     return `<div class="trust">
       <p>${words}${song.note ? ` ${esc(song.note)}` : ''}</p>
-      ${links.length ? `<p>Looked at: ${links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(', ')}</p>` : ''}
+      ${song.source === 'library' ? `<p>Chords by <a href="${esc(links[0]?.url || 'https://www.hooktheory.com/theorytab')}" target="_blank" rel="noopener noreferrer">HookTheory contributors</a>, simplified, <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 3.0</a></p>` : links.length ? `<p>Looked at: ${links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}</a>`).join(', ')}</p>` : ''}
       <label><input type="checkbox" id="checked"${song.checked ? ' checked' : ''}> My teacher says it’s right</label>
     </div>`;
   }
@@ -191,7 +192,7 @@
     const listen = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.title} ${song.artist}`.trim())}`;
     const bare = !song.parts.length;
     $('#sheet').innerHTML = `
-      <header class="title"><div><h2 tabindex="-1">${esc(song.title)}</h2>${song.artist || fromClaude(song) ? `<p>${esc(song.artist)}${bare ? '' : badge(song)}</p>` : ''}</div>
+      <header class="title"><div><h2 tabindex="-1">${esc(song.title)}</h2>${song.artist || foundFor(song) ? `<p>${esc(song.artist)}${bare ? '' : badge(song)}</p>` : ''}</div>
         ${saved ? '' : '<button class="tool" data-do="keep">Add to my setlist</button>'}</header>
       ${fix ? `<div class="fields">
           <label>Song<input type="text" data-field="title" maxlength="90" value="${esc(song.title)}"></label>
@@ -618,14 +619,12 @@
     empty.textContent = 'Delete these for good';
   }
 
-  /** Away from Claude nothing can be looked up, so the form offers what does work: writing the tab by hand. */
+  /** Away from Claude, songs come from the song library instead. */
   function withoutClaude() {
-    byHand = true;
-    $('#find h2 label').textContent = 'Add a song';
+    alone = true;
     $('#q').placeholder = 'Song name, or a song link';
     $('#find details').hidden = true;
-    $('#make').textContent = 'Write the tab';
-    $('#blank').hidden = true;
+    $('#make').textContent = 'Find the tab';
   }
 
   // Safari clears what a page has saved if it isn't opened for a week, but leaves Home Screen apps alone.
@@ -637,6 +636,58 @@
     const typed = $('#q').value.trim().toLowerCase();
     const near = typed.length < 3 ? [] : everything().filter((s) => (s.title.length > 2 && typed.includes(s.title.toLowerCase())) || `${s.title} ${s.artist}`.toLowerCase().includes(typed)).slice(0, 3);
     $('#near').innerHTML = near.map((s) => `<a href="${esc(s.href)}">You already have ${esc(s.title)}. Open it</a>`).join('');
+    offered = typed.length < 3 ? [] : Library.search(typed, 4).filter((f) => f.score >= 25);
+    offer(offered, 'In the song library');
+  }
+
+  /* ---- The song library ---- */
+
+  let offered = []; // the library songs on show, best first
+  function offer(found, words) {
+    offered = found;
+    if (!found.length) return;
+    $('#near').insertAdjacentHTML('beforeend', `<p>${words}</p>${found.map((f, n) => `<button type="button" data-do="take-song" data-n="${n}"><b>${esc(f.row[0])}</b> ${esc(f.row[1])}</button>`).join('')}`);
+  }
+
+  function takeSong(row) {
+    const song = { ...Library.song(row), id: newId(), added: new Date().toISOString() };
+    Store.save(song);
+    $('#find').reset();
+    suggest();
+    arrive(song.id, song.title, 'Added to your setlist.');
+  }
+
+  /** Finds a song without Claude. */
+  async function findSong(name) {
+    const mine = ['Write it myself', () => writeOne(name)];
+    jobCard('Looking in the song library…', [], true);
+    try { await Library.load(); } catch {
+      jobCard('The song library couldn’t be loaded. Check your connection and try again.', [['Try again', () => findSong(name)], mine, ['Close', () => {}]]);
+      return;
+    }
+    const found = Library.search(name, 6);
+    const good = found.filter((f) => f.score >= 75);
+    if (good.length === 1) { jobCard(''); takeSong(good[0].row); return; }
+    if (found.length) {
+      jobCard('');
+      $('#near').innerHTML = '';
+      offer(good.length ? good : found, good.length ? 'Which one?' : 'Did you mean one of these?');
+      $('#near').insertAdjacentHTML('beforeend', '<button type="button" class="none" data-do="none-of-these">None of these</button>');
+      $('#near .none').dataset.name = name;
+      $('#near button')?.focus();
+      return;
+    }
+    nothingFound(name);
+  }
+
+  /** A page can't read tab sites by itself, so it points a person at them. */
+  function nothingFound(name) {
+    const q = encodeURIComponent(name);
+    const places = document.createElement('p');
+    places.className = 'places';
+    places.innerHTML = [['Songsterr', `https://www.songsterr.com/?pattern=${q}`], ['Ultimate Guitar', `https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`], ['YouTube lessons', `https://www.youtube.com/results?search_query=${q}+easy+guitar+lesson`]]
+      .map(([label, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`).join(' ');
+    jobCard(`“${name}” isn’t in the song library, which stops in mid-2021. A grown-up can find newer songs on the Claude page and send them here. Or look on these pages:`, [['Write it myself', () => writeOne(name)], ['Close', () => {}]], false, places);
   }
 
   let at = null; // the address the screen is showing
@@ -775,6 +826,8 @@
       route(at);
       toast(`Removed ${title}. You can bring it back from the bottom of your setlist.`, 'Undo', () => bringBack(id));
     },
+    'take-song': (el) => takeSong(offered[Number(el.dataset.n)].row),
+    'none-of-these': (el) => { const { name } = el.dataset; $('#near').innerHTML = ''; nothingFound(name); },
     restore: (el) => bringBack(el.dataset.id),
     empty: (el) => { // the only thing here that can't be undone, so it asks first
       if (!el.dataset.sure) { el.dataset.sure = 'yes'; el.textContent = 'Really delete them and their photos?'; return; }
@@ -879,10 +932,7 @@
   }
 
   function make(name, remember) {
-    if (!byHand) { lookUp(name, remember); return; }
-    $('#find').reset();
-    suggest();
-    writeOne(name);
+    if (alone) findSong(name); else lookUp(name, remember);
   }
 
   document.addEventListener('submit', (e) => {
@@ -918,6 +968,7 @@
     if (fix && e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); back(); }
   });
 
+  $('#q').addEventListener('focus', () => { Library.load().then(() => { if ($('#q').value) suggest(); }).catch(() => {}); });
   $('#blank').addEventListener('click', () => writeOne($('#q').value.trim()));
   $('#snap label').addEventListener('click', () => { photoFor = null; });
   $('#unzoom').addEventListener('click', () => $('#zoom').close());
