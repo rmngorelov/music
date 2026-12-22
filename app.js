@@ -595,15 +595,16 @@
 
   const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const everything = () => [...Store.all().map((s) => ({ ...s, href: `#song-${s.id}` })), ...STARTERS.filter((s) => !Store.all().some((k) => sameName(k.title, s.title))).map((s) => ({ ...s, href: `#try-${s.id}` }))];
-  const entry = (s) => `<li><a href="${esc(s.href)}"${open?.id === s.id && (wide.matches || document.body.dataset.view === 'song') ? ' aria-current="true"' : ''}><span>${esc(s.title)}</span><small>${esc(s.parts?.length ? s.artist : 'Photo only')}</small></a></li>`;
+  const entry = (s) => `<li><a href="${esc(s.href)}"${open?.id === s.id && (wide.matches || document.body.dataset.view === 'song') ? ' aria-current="true"' : ''}><span>${esc(s.title)}</span><small>${esc(s.parts && !s.parts.length ? 'Photo only' : s.artist)}</small></a></li>`;
 
   function renderList() {
     const all = everything();
     const mine = all.filter((s) => s.href.startsWith('#song'));
-    const warm = all.filter((s) => s.href.startsWith('#try'));
+    const warm = all.filter((s) => s.href.startsWith('#try') && !CLASS.some((c) => c.id === s.id));
     $('#songs').innerHTML = mine.map(entry).join('');
     $('#starters').innerHTML = warm.map(entry).join('');
     $('#warm').hidden = !warm.length;
+    $('#class-songs ul').innerHTML = CLASS.map((c) => { const mine = herOwn(c); return entry({ ...c, id: mine?.id || c.id, href: mine ? `#song-${mine.id}` : `#try-${c.id}` }); }).join('');
     $('#empty').hidden = mine.length > 0;
     $('#empty').textContent = Store.state === 'loading' ? 'Getting your songs…'
       : Store.state === 'slow' ? 'Your saved songs can’t be reached yet. The ones below still work.'
@@ -690,6 +691,38 @@
     jobCard(`“${name}” isn’t in the song library, which only has the biggest hits since mid-2021. A grown-up can find other new songs on the Claude page and send them here. Or look on these pages:`, [['Write it myself', () => writeOne(name)], ['Close', () => {}]], false, places);
   }
 
+  /* ---- Class songs ---- */
+
+  const CLASS = CLASS_SONGS.map(([title, artist]) => ({ id: Library.plain(title).replace(/ /g, '-'), title, artist }));
+
+  /** Her own copy of a class song, if she has one. Other songs can share its name, so who plays it counts too. */
+  function herOwn({ title, artist }) {
+    const names = (who) => Library.plain(who).split(' ').filter((w) => w && w !== 'the' && w !== 'and');
+    return Store.all().find((s) => Library.plain(s.title) === Library.plain(title) && (!s.artist || names(s.artist).some((w) => names(artist).includes(w))));
+  }
+
+  /** A song she can play without adding it: a built-in one, or a class song once the library is here. */
+  function tryOut(id) {
+    const builtIn = STARTERS.find((s) => s.id === id);
+    if (builtIn) return builtIn;
+    const wanted = CLASS.find((s) => s.id === id);
+    const row = wanted && Library.search(`${wanted.title} ${wanted.artist}`, 1)[0]?.row;
+    return row ? { ...Library.song(row), id } : null;
+  }
+
+  /** The first class song has to wait for the library. */
+  async function bring({ id, title }) {
+    const name = `try-${id}`;
+    toast(`Getting ${title}…`);
+    try { await Library.load(); } catch {
+      toast(`${title} couldn’t be loaded. Check your connection and try again.`, 'Try again', () => { address(name); route(name); });
+      return;
+    }
+    $('#dock .toast')?.remove();
+    if (at === name) route(name); // unless she has moved on
+  }
+
+  let listAt = 0; // how far down the lists she was when she opened a song
   let at = null; // the address the screen is showing
   function address(name, replace = false) {
     at = name;
@@ -762,9 +795,15 @@
     at = name;
     const [, type, id] = /^(song|try|get)-([\w-]+)$/.exec(name) || [];
     if (type === 'get' && ready()) { receive(id, true); return; }
-    const song = type === 'song' ? Store.get(id) : type === 'try' ? STARTERS.find((s) => s.id === id) : null;
+    const song = type === 'song' ? Store.get(id) : type === 'try' ? tryOut(id) : null;
+    const wanted = type === 'try' && !song && !Library.size && CLASS.find((s) => s.id === id);
+    if (wanted) bring(wanted);
     const view = song ? 'song' : 'home';
-    if (document.body.dataset.view !== view) { document.body.dataset.view = view; scrollTo(0, 0); }
+    if (document.body.dataset.view !== view) {
+      if (song) listAt = scrollY;
+      document.body.dataset.view = view;
+      scrollTo(0, song ? 0 : listAt);
+    } else if (song && open?.id !== id) scrollTo(0, 0);
     if (song) {
       prefs.last = id;
       keepPrefs();
@@ -773,7 +812,7 @@
     } else if (!wide.matches) halt();
     if (!open) { // a wide screen always has room for a song, so start with the last one she had open
       const last = Store.get(prefs.last);
-      show(last || STARTERS.find((s) => s.id === prefs.last) || STARTERS[0], !!last);
+      show(last || tryOut(prefs.last) || STARTERS[0], !!last);
     }
     drawBody();
     renderList();
@@ -981,7 +1020,8 @@
     drawBody();
     if (tab) { drawNeck(); drawRows(); }
   });
-  const ampHeight = new ResizeObserver(() => { document.documentElement.style.setProperty('--amp-height', `${$('#amp').offsetHeight}px`); });
+  // The play bar and the messages lie over the page, so the page leaves room to scroll clear of them.
+  const covered = new ResizeObserver(() => { for (const id of ['amp', 'dock']) document.documentElement.style.setProperty(`--${id}-height`, `${$(`#${id}`).offsetHeight}px`); });
 
   /* ---- Start ---- */
 
@@ -990,8 +1030,10 @@
     if (before?.q) $('#q').value = before.q;
     if (before?.remember) $('#remember').value = before.remember;
     route();
+    const first = open;
     resized.observe(document.body);
-    ampHeight.observe($('#amp'));
+    covered.observe($('#amp'));
+    covered.observe($('#dock'));
     let arrived = false;
     Store.start(() => {
       renderList();
@@ -1006,6 +1048,9 @@
     }, (code) => {
       toast(code === 'quota_exceeded' ? 'Your setlist is full. Remove a song to make room.' : code === 'invalid_argument' ? 'You can look at this setlist but not change it.' : 'That change didn’t save. Check your connection and try again.');
     });
+    if (wide.matches && !location.hash && !tryOut(prefs.last) && CLASS.some((s) => s.id === prefs.last)) { // she had a class song open last time
+      Library.load().then(() => { if (!at && open === first && !playing) { open = null; route(); } }).catch(() => {});
+    }
     const redraw = () => { if (open && !fix && !playing) drawSheet(); };
     if (!window.claude) withoutClaude();
     Store.ability('sample').then((s) => { can.ask = !!s; if (!s) withoutClaude(); redraw(); });

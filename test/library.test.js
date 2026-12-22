@@ -6,6 +6,7 @@ const Library = require('../library.js');
 const STARTERS = require('../songs.js');
 const rows = require('../library.json');
 const lookedUp = require('../looked-up.json');
+const CLASS_SONGS = require('../class-songs.js');
 
 Library.use(rows, lookedUp);
 const find = (text) => Library.search(text)[0]?.row;
@@ -71,6 +72,7 @@ test('the songs of a beginner rock class are there, with the chords of the recor
     "You Can't Hurry Love": ['The Supremes', 'Bb Eb Dm Gm Cm F'], Zombie: ['The Cranberries', 'Em C G D'],
   };
   assert.equal(Object.keys(want).length, 24);
+  assert.deepEqual(CLASS_SONGS.map(([title]) => title.toLowerCase()), Object.keys(want).map((name) => name.toLowerCase()), 'the list on the page has the same songs');
   for (const [name, [artist, chords]] of Object.entries(want)) {
     const song = STARTERS.find((s) => s.title === name) || Library.song(find(name));
     assert.equal(song.artist, artist, name);
@@ -78,6 +80,17 @@ test('the songs of a beginner rock class are there, with the chords of the recor
     assert.deepEqual([...used].filter(Boolean).sort(), chords.split(' ').filter(Boolean).sort(), name);
     assert.doesNotMatch(song.note || '', /capo/, `${name} is in the key of the record`);
   }
+});
+
+test('every name on the class list leads to exactly that song', () => {
+  for (const [title, artist] of CLASS_SONGS) {
+    const song = STARTERS.find((s) => s.title === title) || Library.song(Library.search(`${title} ${artist}`, 1)[0].row);
+    assert.deepEqual([song.title, song.artist], [title, artist]);
+    const id = Library.plain(title).replace(/ /g, '-');
+    assert.match(id, /^[\w-]+$/, 'it can be part of an address');
+    if (STARTERS.includes(song)) assert.equal(song.id, id, 'so the page knows the built-in song is the same one');
+  }
+  assert.equal(new Set(CLASS_SONGS.map(([title]) => Library.plain(title))).size, CLASS_SONGS.length, 'each one once');
 });
 
 test('songs that were looked up are complete, and come before the same song in the library', () => {

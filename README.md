@@ -4,6 +4,7 @@ A practice page for a beginner guitarist whose teacher writes out short, simple 
 
 - **Photograph a sheet** after the lesson. The photo is kept first, then turned into a tab that can be played.
 - **Find a song** when the sheet is already gone. Type its name and pick it from a library of about 14,900 songs. Or let Claude look it up, which also works for the newest songs: it writes a short version of the part everyone recognizes, and anything she remembers ("two fingers, started on fret 3") helps it get closer.
+- **Class songs** are listed under the setlist, ready to tap and play. They are in the key of the record.
 - **Play along.** The neck shows where the fingers go now and next, with a count-in, drums, adjustable speed, and a choice of one finger, power chords or open chords.
 - **Fix it.** Tap a number, then tap the neck. Or type what should change.
 - **Print it** as a one-page PDF.
@@ -20,6 +21,7 @@ Plain HTML, CSS and JavaScript. No build step and no libraries.
 | `music.js` | The music rules: reads a tab, turns chord names into finger positions, catches mistakes |
 | `ask.js` | What Claude is asked, and how its answers are read |
 | `songs.js` | The songs that are there from the start |
+| `class-songs.js` | The class list. To add a song to it, write its title and artist just as they are in `library.json` or `looked-up.json` |
 | `library.js` | Searching the song library, and moving songs into easy keys |
 | `library.json`, `looked-up.json` | The library itself. Where the songs come from and the terms are in [LIBRARY.md](LIBRARY.md) |
 | `tools/build_library.py` | Builds `library.json` |

@@ -44,6 +44,7 @@
           <textarea id="remember" name="remember" rows="2" maxlength="400" placeholder="Two fingers, started on fret 3, then up to 5"></textarea>
         </details>
         <button class="go" id="make">Make the tab</button>
+        <a class="quiet" href="#class-songs">Or pick a class song</a>
       </form>
       <div id="snap" hidden>
         <label class="go plain" for="photo">Photograph a sheet</label>
@@ -67,6 +68,10 @@
         <button class="quiet" data-do="empty"></button>
       </details>
     </section>
+    <section class="setlist" id="class-songs">
+      <h2>Class songs</h2>
+      <ul></ul>
+    </section>
   </aside>
 </main>
 
@@ -76,6 +81,7 @@
 <script src="music.js"></script>
 <script src="ask.js"></script>
 <script src="songs.js"></script>
+<script src="class-songs.js"></script>
 <script src="send.js"></script>
 <script src="library.js"></script>
 <script src="sound.js"></script>
