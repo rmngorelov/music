@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guitar tab keeper</title>
+<meta name="claude:search" content="A guitar practice app for a beginner. Type a song name and get back a short, simple tab in power chords, single notes or open chords, shown on a guitar neck that moves with a backing beat. Songs stay in a setlist. You can photograph a teacher's handwritten sheet, fix wrong notes and print the page. It looks like a red electric guitar with a rosewood neck and white paper tab.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#d03827">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Permanent+Marker&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<claude-header class="head">
+  <a class="brand" href="#">
+    <svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true"><path d="M13 30C9 28 0 16 0 8 0 2 6 0 13 0s13 2 13 8c0 8-9 20-13 22z" fill="var(--glow)"/><path d="M8 7v10M13 5v14M18 7v10" stroke="#241612" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <h1>Guitar tab keeper</h1>
+    <span class="toall">&larr; All songs</span>
+  </a>
+</claude-header>
+
+<main>
+  <article aria-label="Song">
+    <div id="neck"></div>
+    <p id="say"></p>
+    <div id="sheet"></div>
+    <div id="amp" role="toolbar" aria-label="Play controls"></div>
+  </article>
+
+  <aside aria-label="Find and keep songs">
+    <div id="strings"></div>
+    <div class="guard">
+      <form id="find" autocomplete="off">
+        <h2><label for="q">Find a song</label></h2>
+        <input id="q" name="q" type="text" maxlength="120" placeholder="Zombie, The Cranberries" enterkeyhint="go">
+        <div id="near"></div>
+        <details>
+          <summary>Add what you remember</summary>
+          <label for="remember">Anything helps: where it started, which frets, how many fingers.</label>
+          <textarea id="remember" name="remember" rows="2" maxlength="400" placeholder="Two fingers, started on fret 3, then up to 5"></textarea>
+        </details>
+        <button class="go" id="make">Make the tab</button>
+      </form>
+      <div id="snap" hidden>
+        <label class="go plain" for="photo">Photograph a sheet</label>
+        <input id="photo" type="file" accept="image/*">
+        <p>After each lesson, so it can’t get lost.</p>
+      </div>
+    </div>
+    <section class="setlist">
+      <h2>My setlist</h2>
+      <ul id="songs"></ul>
+      <p id="empty">Songs you make or photograph are kept here.</p>
+      <p id="where" hidden></p>
+      <div id="warm">
+        <h3>Ready to play now</h3>
+        <ul id="starters"></ul>
+      </div>
+      <button class="quiet" id="blank" type="button">Write one myself</button>
+      <details id="removed" hidden>
+        <summary>Removed songs</summary>
+        <ul></ul>
+        <button class="quiet" data-do="empty"></button>
+      </details>
+    </section>
+  </aside>
+</main>
+
+<div id="dock" role="status"></div>
+<dialog id="zoom" aria-label="Photo of the sheet"><button class="go" id="unzoom">Close</button><div><img alt=""></div></dialog>
+
+<script src="music.js"></script>
+<script src="ask.js"></script>
+<script src="songs.js"></script>
+<script src="sound.js"></script>
+<script src="draw.js"></script>
+<script src="store.js"></script>
+<script src="sheet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
